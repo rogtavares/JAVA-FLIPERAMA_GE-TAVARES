@@ -47,8 +47,8 @@ public class Invader extends Elemento {
 				g.fillRect(getPx() - 5, getPy() - 5, 5, 5);
 				g.fillRect(getPx() + larg, getPy() - 5, 5, 5);
 
-				g.fillRect(getPx() - 5, getPy() + getLargura(), 5, 5);
-				g.fillRect(getPx() + larg, getPy() + larg, 5, 5);
+				g.fillRect(getPx() - 5, getPy() + getAltura(), 5, 5);
+				g.fillRect(getPx() + larg, getPy() + getAltura(), 5, 5);
 
 			} else {
 				// Desenha um quadrado azul

@@ -29,4 +29,23 @@ public class Util {
 		return false;
 	}
 
+	public static void centraliza(Elemento el, int larg, int alt) {
+		if (alt > 0)
+			el.setPy(alt / 2 - el.getAltura() / 2);
+
+		if (larg > 0)
+			el.setPx(larg / 2 - el.getLargura() / 2);
+
+	}
+
+	public static boolean saiu(Elemento e, int largura, int altura) {
+		if (e.getPx() < 0 || e.getPx() + e.getLargura() > largura)
+			return true;
+
+		if (e.getPy() < 0 || e.getPy() + e.getAltura() > altura)
+			return true;
+
+		return false;
+	}
+
 }
