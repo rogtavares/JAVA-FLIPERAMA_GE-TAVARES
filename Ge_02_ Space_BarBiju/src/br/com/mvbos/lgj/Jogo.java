@@ -1,26 +1,18 @@
 package br.com.mvbos.lgj;
 
 import java.awt.Color;
-import java.awt.Font;
+import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.image.BufferedImage;
-import java.io.File;
-import java.util.Random;
 
-import javax.sound.midi.MidiSystem;
-import javax.sound.midi.Sequencer;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.Clip;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 
-import br.com.mvbos.lgj.Invader.Tipos;
-import br.com.mvbos.lgj.base.Elemento;
-import br.com.mvbos.lgj.base.Texto;
-import br.com.mvbos.lgj.base.Util;
+import br.com.mvbos.lgj.base.CenarioPadrao;
 
 public class Jogo extends JFrame {
 
@@ -38,9 +30,72 @@ public class Jogo extends JFrame {
 
 	private BufferedImage buffer;
 
-	private boolean[] controleTecla = new boolean[5];
+	private CenarioPadrao cenario;
+
+	public enum Tecla {
+		CIMA, BAIXO, ESQUERDA, DIREITA, BA, BB, ESPACO
+	}
+
+	public static boolean[] controleTecla = new boolean[Tecla.values().length];
+
+	public static void liberaTeclas() {
+		for (int i = 0; i < controleTecla.length; i++) {
+			controleTecla[i] = false;
+		}
+	}
+
+	private void setaTecla(int tecla, boolean pressionada) {
+		switch (tecla) {
+		case KeyEvent.VK_UP:
+		case KeyEvent.VK_W:
+			controleTecla[Tecla.CIMA.ordinal()] = pressionada;
+			break;
+		case KeyEvent.VK_DOWN:
+		case KeyEvent.VK_S:
+			controleTecla[Tecla.BAIXO.ordinal()] = pressionada;
+			break;
+		case KeyEvent.VK_LEFT:
+		case KeyEvent.VK_A:
+			controleTecla[Tecla.ESQUERDA.ordinal()] = pressionada;
+			break;
+		case KeyEvent.VK_RIGHT:
+		case KeyEvent.VK_D:
+			controleTecla[Tecla.DIREITA.ordinal()] = pressionada;
+			break;
+
+		case KeyEvent.VK_ESCAPE:
+			controleTecla[Tecla.BB.ordinal()] = pressionada;
+			break;
+
+		case KeyEvent.VK_SPACE:
+			controleTecla[Tecla.ESPACO.ordinal()] = pressionada;
+			break;
+
+		case KeyEvent.VK_ENTER:
+		case KeyEvent.VK_P:
+			controleTecla[Tecla.BA.ordinal()] = pressionada;
+		}
+	}
+
+	/** Quantidade de vidas escolhida no menu */
+	public static int vidasIniciais = 5;
+
+	public static boolean pausado;
+
+	/** Pedido (feito pelo cenario) para voltar ao menu no proximo quadro. */
+	private static boolean voltarMenu;
+
+	/**
+	 * Pede para o jogo trocar para o menu inicial. A troca acontece no inicio
+	 * do proximo quadro, nunca no meio da atualizacao do cenario atual.
+	 */
+	public static void voltarAoMenu() {
+		voltarMenu = true;
+	}
 
 	public Jogo() {
+		super("Fliperama GE Tavares - Space BarBiju");
+
 		this.addKeyListener(new KeyListener() {
 
 			@Override
@@ -61,6 +116,8 @@ public class Jogo extends JFrame {
 		buffer = new BufferedImage(JANELA_LARGURA, JANELA_ALTURA, BufferedImage.TYPE_INT_RGB);
 
 		g2d = buffer.createGraphics();
+		g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
 		tela = new JPanel() {
 			private static final long serialVersionUID = 1L;
@@ -69,481 +126,115 @@ public class Jogo extends JFrame {
 			public void paintComponent(Graphics g) {
 				g.drawImage(buffer, 0, 0, null);
 			}
+
+			@Override
+			public Dimension getPreferredSize() {
+				return new Dimension(JANELA_LARGURA, JANELA_ALTURA);
+			}
+
+			@Override
+			public Dimension getMinimumSize() {
+				return getPreferredSize();
+			}
 		};
 
 		getContentPane().add(tela);
 
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setResizable(false);
-		setSize(JANELA_LARGURA, JANELA_ALTURA);
+		pack();
+		setLocationRelativeTo(null);
 		setVisible(true);
-
-		carregarAudio();
-
+		tela.repaint();
 	}
 
-	private Sequencer sequencer;
+	private void carregarMenu() {
+		if (cenario != null)
+			cenario.descarregar();
 
-	private Clip clipTiro;
+		pausado = false;
+		voltarMenu = false;
+		liberaTeclas();
 
-	private Clip clipExplosao;
-
-	private Clip clipLevelUp;
-
-	private void carregarAudio() {
-		try {
-			sequencer = MidiSystem.getSequencer();
-			sequencer.setSequence(MidiSystem.getSequence(new File("som/fundo.mid")));
-			sequencer.open();
-			sequencer.setLoopCount(Sequencer.LOOP_CONTINUOUSLY);
-			sequencer.start();
-		} catch (Exception e) {
-			System.out.println("Erro ao tocar música de fundo: " + e.getMessage());
-		}
-
-		try {
-			clipTiro = AudioSystem.getClip();
-			clipTiro.open(AudioSystem.getAudioInputStream(new File("som/tiro.wav")));
-
-			clipExplosao = AudioSystem.getClip();
-			clipExplosao.open(AudioSystem.getAudioInputStream(new File("som/explosao.wav")));
-
-			clipLevelUp = AudioSystem.getClip();
-			clipLevelUp.open(AudioSystem.getAudioInputStream(new File("som/levelup.wav")));
-		} catch (Exception e) {
-			System.out.println("Erro ao carregar efeitos sonoros: " + e.getMessage());
-		}
+		cenario = new InicioCenario(tela.getWidth(), tela.getHeight());
+		cenario.carregar();
 	}
 
-	private void tocar(Clip clip) {
-		if (clip == null) {
-			return;
-		}
+	private void carregarPartida() {
+		cenario.descarregar();
+		cenario = null;
 
-		clip.stop();
-		clip.setFramePosition(0);
-		clip.start();
-	}
+		pausado = false;
+		voltarMenu = false;
+		liberaTeclas();
 
-	private void setaTecla(int tecla, boolean pressionada) {
-		switch (tecla) {
-		case KeyEvent.VK_UP:
-			controleTecla[0] = pressionada;
-			break;
-		case KeyEvent.VK_DOWN:
-			controleTecla[1] = pressionada;
-			break;
-		case KeyEvent.VK_LEFT:
-			controleTecla[2] = pressionada;
-			break;
-		case KeyEvent.VK_RIGHT:
-			controleTecla[3] = pressionada;
-			break;
-		case KeyEvent.VK_SPACE:
-			controleTecla[4] = pressionada;
-			break;
-		}
-	}
-
-	// Elementos do jogo
-
-	private static final int VIDAS_INICIAIS = 5;
-
-	private int vidas = VIDAS_INICIAIS;
-
-	// Desenharemos mais dois tanques na base da tela
-	private Elemento vida = new Tanque();
-
-	private Elemento tiroTanque;
-
-	private Elemento tiroChefe;
-
-	private Elemento[] tiros = new Tiro[3];
-
-	private Texto texto = new Texto();
-
-	private Invader chefe;
-
-	private Elemento tanque;
-
-	private Invader[][] invasores = new Invader[11][5];
-
-	// Uma formacao diferente por nivel (repete em ciclo apos a ultima)
-	private Invader.Tipos[][] formacoes = {
-		{ Tipos.PEQUENO, Tipos.MEDIO, Tipos.MEDIO, Tipos.GRANDE, Tipos.GRANDE },
-		{ Tipos.GRANDE, Tipos.GRANDE, Tipos.MEDIO, Tipos.MEDIO, Tipos.PEQUENO },
-		{ Tipos.MEDIO, Tipos.PEQUENO, Tipos.GRANDE, Tipos.PEQUENO, Tipos.MEDIO },
-		{ Tipos.GRANDE, Tipos.MEDIO, Tipos.PEQUENO, Tipos.MEDIO, Tipos.GRANDE },
-	};
-
-	//
-	private int linhaBase = 60;
-
-	// Controle do espacamento entre os inimigos e outros elementos
-	private int espacamento = 15;
-
-	// Contador de inimigos destruidos
-	private int destruidos = 0;
-
-	private int dir;
-
-	private int totalInimigos;
-
-	private int contadorEspera;
-
-	boolean novaLinha;
-
-	boolean moverInimigos;
-
-	private int contador;
-
-	private int pontos;
-
-	private int level = 1;
-
-	private boolean gameOver;
-
-	private boolean levelTransicao;
-
-	private int levelTransicaoTimer;
-
-	private Random rand = new Random();
-
-	private void carregarJogo() {
-
-		tanque = new Tanque();
-		tanque.setVel(3);
-		tanque.setAtivo(true);
-		tanque.setPx(tela.getWidth() / 2 - tanque.getLargura() / 2);
-		tanque.setPy(tela.getHeight() - tanque.getAltura() - linhaBase);
-
-		tiroTanque = new Tiro();
-		tiroTanque.setVel(-15);
-
-		chefe = new Invader(Invader.Tipos.CHEFE);
-
-		tiroChefe = new Tiro(true);
-		tiroChefe.setVel(20);
-		tiroChefe.setAltura(15);
-
-		for (int i = 0; i < tiros.length; i++) {
-			tiros[i] = new Tiro(true);
-		}
-
-		Invader.Tipos[] tipoPorLinha = formacoes[(level - 1) % formacoes.length];
-
-		for (int i = 0; i < invasores.length; i++) {
-			for (int j = 0; j < invasores[i].length; j++) {
-				Invader e = new Invader(tipoPorLinha[j]);
-
-				e.setAtivo(true);
-
-				e.setPx(i * e.getLargura() + (i + 1) * espacamento);
-				e.setPy(j * e.getAltura() + j * espacamento + linhaBase);
-
-				invasores[i][j] = e;
-			}
-		}
-
-		dir = 1;
-
-		totalInimigos = invasores.length * invasores[0].length;
-
-		contadorEspera = Math.max(3, totalInimigos / level);
-
+		cenario = new JogoCenario(tela.getWidth(), tela.getHeight());
+		cenario.carregar();
 	}
 
 	public void iniciarJogo() {
 		long prxAtualizacao = 0;
 
 		while (true) {
-			if (System.currentTimeMillis() >= prxAtualizacao) {
+			long agora = System.currentTimeMillis();
 
-				g2d.setColor(Color.BLACK);
-				g2d.fillRect(0, 0, JANELA_LARGURA, JANELA_ALTURA);
-
-				if (gameOver) {
-					if (sequencer != null && sequencer.isRunning()) {
-						sequencer.stop();
-					}
-
-					g2d.setColor(Color.RED);
-					texto.desenha(g2d, "GAME OVER", tela.getWidth() / 2 - 55, tela.getHeight() / 2);
-					g2d.setColor(Color.WHITE);
-					texto.desenha(g2d, "Pontos: " + pontos, tela.getWidth() / 2 - 45, tela.getHeight() / 2 + 25);
-					g2d.setColor(Color.YELLOW);
-					texto.desenha(g2d, "GE_TAVARES", tela.getWidth() / 2 - 50, tela.getHeight() / 2 + 55);
-
-					Font fonteOriginal = texto.getFonte();
-					texto.setFonte(new Font("Tahoma", Font.PLAIN, 10));
-					g2d.setColor(Color.GRAY);
-					texto.desenha(g2d, "Space_BarBiju", tela.getWidth() / 2 - 33, tela.getHeight() / 2 + 75);
-					texto.setFonte(fonteOriginal);
-
-					g2d.setColor(Color.WHITE);
-					texto.desenha(g2d, "Pressione ESPAÇO para jogar novamente", tela.getWidth() / 2 - 140, tela.getHeight() / 2 + 105);
-
-					if (controleTecla[4]) {
-						gameOver = false;
-						vidas = VIDAS_INICIAIS;
-						pontos = 0;
-						level = 1;
-						destruidos = 0;
-						carregarJogo();
-
-						if (sequencer != null) {
-							sequencer.setTickPosition(0);
-							sequencer.start();
-						}
-					}
-
-					tela.repaint();
-					prxAtualizacao = System.currentTimeMillis() + FPS;
-					continue;
+			if (agora < prxAtualizacao) {
+				// Espera o proximo quadro sem gastar processador
+				try {
+					Thread.sleep(Math.min(prxAtualizacao - agora, 5));
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					return;
 				}
 
-				if (destruidos == totalInimigos && !levelTransicao) {
-					levelTransicao = true;
-					levelTransicaoTimer = 30;
-					tocar(clipLevelUp);
-				}
-
-				if (levelTransicao) {
-					g2d.setColor(Color.YELLOW);
-					texto.desenha(g2d, "LEVEL " + (level + 1), tela.getWidth() / 2 - 45, tela.getHeight() / 2);
-
-					levelTransicaoTimer--;
-					if (levelTransicaoTimer <= 0) {
-						levelTransicao = false;
-						destruidos = 0;
-						level++;
-						carregarJogo();
-					}
-
-					tela.repaint();
-					prxAtualizacao = System.currentTimeMillis() + FPS;
-					continue;
-				}
-
-				if (contador > contadorEspera) {
-					moverInimigos = true;
-					contador = 0;
-					contadorEspera = Math.max(3, totalInimigos - destruidos - level * level * 3);
-
-				} else {
-					contador++;
-				}
-
-				if (tanque.isAtivo()) {
-					if (controleTecla[2]) {
-						tanque.setPx(tanque.getPx() - tanque.getVel());
-
-					} else if (controleTecla[3]) {
-						tanque.setPx(tanque.getPx() + tanque.getVel());
-					}
-				}
-
-				// Pressionou espaco, adiciona tiro
-				if (controleTecla[4] && !tiroTanque.isAtivo()) {
-					tiroTanque.setPx(tanque.getPx() + tanque.getLargura() / 2 - tiroTanque.getLargura() / 2);
-					tiroTanque.setPy(tanque.getPy() - tiroTanque.getAltura());
-					tiroTanque.setAtivo(true);
-					tocar(clipTiro);
-				}
-
-				if (chefe.isAtivo()) {
-					chefe.incPx(tanque.getVel() - 1);
-
-					if (!tiroChefe.isAtivo() && Util.colideX(chefe, tanque)) {
-						addTiroInimigo(chefe, tiroChefe);
-					}
-
-					if (chefe.getPx() > tela.getWidth()) {
-						chefe.setAtivo(false);
-					}
-				}
-
-				boolean colideBordas = false;
-
-				// Percorrendo primeiro as linhas, de baixo para cima
-				for (int j = invasores[0].length - 1; j >= 0; j--) {
-
-					// Depois as colunas
-					for (int i = 0; i < invasores.length; i++) {
-
-						Invader inv = invasores[i][j];
-
-						if (!inv.isAtivo()) {
-							continue;
-						}
-
-						if (Util.colide(tiroTanque, inv)) {
-							inv.setAtivo(false);
-							tiroTanque.setAtivo(false);
-							tocar(clipExplosao);
-
-							destruidos++;
-							pontos = pontos + inv.getPremio() * level;
-
-							continue;
-						}
-
-						if (moverInimigos) {
-
-							inv.atualiza();
-
-							if (novaLinha) {
-								inv.setPy(inv.getPy() + inv.getAltura() + espacamento);
-							} else {
-								inv.incPx(espacamento * dir);
-							}
-
-							if (!novaLinha && !colideBordas) {
-								int pxEsq = inv.getPx() - espacamento;
-								int pxDir = inv.getPx() + inv.getLargura() + espacamento;
-
-								if (pxEsq <= 0 || pxDir >= tela.getWidth())
-									colideBordas = true;
-							}
-
-							if (!tiros[0].isAtivo() && inv.getPx() < tanque.getPx()) {
-								addTiroInimigo(inv, tiros[0]);
-
-							} else if (!tiros[1].isAtivo() && inv.getPx() > tanque.getPx() && inv.getPx() < tanque.getPx() + tanque.getLargura()) {
-								addTiroInimigo(inv, tiros[1]);
-
-							} else if (!tiros[2].isAtivo() && inv.getPx() > tanque.getPx()) {
-								addTiroInimigo(inv, tiros[2]);
-
-							}
-
-							if (!chefe.isAtivo() && rand.nextInt(500) == destruidos) {
-								chefe.setPx(0);
-								chefe.setAtivo(true);
-
-							}
-
-						}
-
-						// Desenhe aqui se quiser economizar no loop.
-						// e.desenha(g2d);
-
-					}
-				}
-
-				if (moverInimigos && novaLinha) {
-					dir *= -1;
-					novaLinha = false;
-
-				} else if (moverInimigos && colideBordas) {
-					novaLinha = true;
-				}
-
-				moverInimigos = false;
-
-				if (tiroTanque.isAtivo()) {
-					tiroTanque.incPy(tiroTanque.getVel());
-
-					if (Util.colide(tiroTanque, chefe)) {
-						pontos = pontos + chefe.getPremio() * level;
-						chefe.setAtivo(false);
-						tiroTanque.setAtivo(false);
-						tocar(clipExplosao);
-
-					} else if (tiroTanque.getPy() < 0) {
-						tiroTanque.setAtivo(false);
-					}
-
-					tiroTanque.desenha(g2d);
-				}
-
-				if (tiroChefe.isAtivo()) {
-					tiroChefe.incPy(tiroChefe.getVel());
-
-					if (Util.colide(tiroChefe, tanque)) {
-						vidas--;
-						tiroChefe.setAtivo(false);
-						tocar(clipExplosao);
-
-						if (vidas <= 0) {
-							gameOver = true;
-						}
-
-					} else if (tiroChefe.getPy() > tela.getHeight() - linhaBase - tiroChefe.getAltura()) {
-						tiroChefe.setAtivo(false);
-					} else
-						tiroChefe.desenha(g2d);
-
-				}
-
-				for (int i = 0; i < tiros.length; i++) {
-					if (tiros[i].isAtivo()) {
-						tiros[i].incPy(+10);
-
-						if (Util.colide(tiros[i], tanque)) {
-							vidas--;
-							tiros[i].setAtivo(false);
-							tocar(clipExplosao);
-
-							if (vidas <= 0) {
-								gameOver = true;
-							}
-
-						} else if (tiros[i].getPy() > tela.getHeight() - linhaBase - tiros[i].getAltura())
-							tiros[i].setAtivo(false);
-
-						tiros[i].desenha(g2d);
-					}
-				}
-
-				// Desenhe aqui para as naves ficarem acima dos tiros
-				for (int i = 0; i < invasores.length; i++) {
-					for (int j = 0; j < invasores[i].length; j++) {
-						Invader e = invasores[i][j];
-						e.desenha(g2d);
-					}
-				}
-
-				tanque.atualiza();
-				tanque.desenha(g2d);
-
-				chefe.atualiza();
-				chefe.desenha(g2d);
-
-				g2d.setColor(Color.WHITE);
-
-				texto.desenha(g2d, String.valueOf(pontos), 10, 20);
-				texto.desenha(g2d, "Level " + level, tela.getWidth() - 100, 20);
-				texto.desenha(g2d, String.valueOf(vidas), 10, tela.getHeight() - 10);
-
-				// Linha base
-				g2d.setColor(Color.GREEN);
-				g2d.drawLine(0, tela.getHeight() - linhaBase, tela.getWidth(), tela.getHeight() - linhaBase);
-
-				for (int i = 1; i < vidas; i++) {
-					vida.setPx(i * vida.getLargura() + i * espacamento);
-					vida.setPy(tela.getHeight() - vida.getAltura());
-
-					vida.desenha(g2d);
-				}
-
-				tela.repaint();
-
-				prxAtualizacao = System.currentTimeMillis() + FPS;
+				continue;
 			}
+
+			g2d.setColor(Color.BLACK);
+			g2d.fillRect(0, 0, JANELA_LARGURA, JANELA_ALTURA);
+
+			boolean noMenu = cenario instanceof InicioCenario;
+			boolean fimDeJogo = !noMenu && ((JogoCenario) cenario).isFimDeJogo();
+			boolean podeSair = fimDeJogo && ((JogoCenario) cenario).podeSair();
+
+			if (voltarMenu) {
+				carregarMenu();
+
+			} else if (controleTecla[Tecla.BA.ordinal()] || (controleTecla[Tecla.ESPACO.ordinal()] && (noMenu || podeSair))) {
+				// Pressionou enter (ou espaco no menu e na tela final)
+				if (noMenu || podeSair)
+					carregarPartida();
+				else if (!fimDeJogo)
+					pausado = !pausado;
+
+				liberaTeclas();
+
+			} else if (controleTecla[Tecla.BB.ordinal()]) {
+				// Pressionou ESC
+				if (!noMenu)
+					carregarMenu();
+
+				liberaTeclas();
+			}
+
+			if (!pausado)
+				cenario.atualizar();
+
+			cenario.desenhar(g2d);
+
+			if (pausado) {
+				g2d.setColor(Color.WHITE);
+				g2d.drawString("Pausado", tela.getWidth() / 2 - 30, tela.getHeight() / 2);
+			}
+
+			tela.repaint();
+			prxAtualizacao = agora + FPS;
 		}
-
-	}
-
-	public void addTiroInimigo(Elemento inimigo, Elemento tiro) {
-		tiro.setAtivo(true);
-		tiro.setPx(inimigo.getPx() + inimigo.getLargura() / 2 - tiro.getLargura() / 2);
-		tiro.setPy(inimigo.getPy() + inimigo.getAltura());
 	}
 
 	public static void main(String[] args) {
 		Jogo jogo = new Jogo();
-		jogo.carregarJogo();
+		jogo.carregarMenu();
 		jogo.iniciarJogo();
 	}
 
