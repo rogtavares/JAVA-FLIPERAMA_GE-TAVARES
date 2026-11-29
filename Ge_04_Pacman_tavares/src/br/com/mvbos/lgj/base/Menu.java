@@ -57,6 +57,11 @@ public class Menu extends Texto {
 		return idx;
 	}
 
+	public void setOpcaoId(int id) {
+		if (opcoes != null && id >= 0 && id < opcoes.length)
+			idx = (short) id;
+	}
+
 	public String getOpcaoTexto() {
 		return opcoes[idx];
 	}

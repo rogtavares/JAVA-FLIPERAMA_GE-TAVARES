@@ -33,7 +33,7 @@ Para compilar tudo de uma vez: `.\compilar_todos_java20.ps1`
 
 **Ge_03_Tetris_Otica_Laranjal** — Encaixe as peças e complete linhas antes que o topo seja atingido.
 
-**Ge_04_Pacman_Tavares** — Versão fiel ao Pac-Man original, com sprites e tiles.
+**Ge_04_Pacman_tavares** — Pac-Man com 3 vidas, fantasmas que perseguem e fogem, super pastilhas, recorde da sessão, efeitos sonoros e música. Setas ou WASD movem; a "fome" no menu define a velocidade dos fantasmas.
 
 **Ge_05_Asteroids_bar_zecareca** — Física vetorial clássica, com ranking dos melhores pontuadores.
 

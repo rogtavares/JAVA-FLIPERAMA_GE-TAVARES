@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.image.BufferedImage;
@@ -44,15 +45,19 @@ public class Jogo extends JFrame {
 	private void setaTecla(int tecla, boolean pressionada) {
 		switch (tecla) {
 		case KeyEvent.VK_UP:
+		case KeyEvent.VK_W:
 			controleTecla[Tecla.CIMA.ordinal()] = pressionada;
 			break;
 		case KeyEvent.VK_DOWN:
+		case KeyEvent.VK_S:
 			controleTecla[Tecla.BAIXO.ordinal()] = pressionada;
 			break;
 		case KeyEvent.VK_LEFT:
+		case KeyEvent.VK_A:
 			controleTecla[Tecla.ESQUERDA.ordinal()] = pressionada;
 			break;
 		case KeyEvent.VK_RIGHT:
+		case KeyEvent.VK_D:
 			controleTecla[Tecla.DIREITA.ordinal()] = pressionada;
 			break;
 
@@ -73,7 +78,20 @@ public class Jogo extends JFrame {
 
 	public static boolean pausado;
 
+	/** Pedido (feito pelo cenario) para voltar ao menu no proximo quadro. */
+	private static boolean voltarMenu;
+
+	/**
+	 * Pede para o jogo trocar para o menu inicial. A troca acontece no inicio
+	 * do proximo quadro, nunca no meio da atualizacao do cenario atual.
+	 */
+	public static void voltarAoMenu() {
+		voltarMenu = true;
+	}
+
 	public Jogo() {
+		super("Fliperama GE Tavares - Pac-Man");
+
 		this.addKeyListener(new KeyListener() {
 
 			@Override
@@ -94,6 +112,8 @@ public class Jogo extends JFrame {
 		buffer = new BufferedImage(JANELA_LARGURA, JANELA_ALTURA, BufferedImage.TYPE_INT_RGB);
 
 		g2d = buffer.createGraphics();
+		g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
 		tela = new JPanel() {
 			private static final long serialVersionUID = 1L;
@@ -118,14 +138,39 @@ public class Jogo extends JFrame {
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setResizable(false);
 		pack();
+		setLocationRelativeTo(null);
 
 		setVisible(true);
 		tela.repaint();
 
 	}
 
-	private void carregarJogo() {
+	private void carregarMenu() {
+		if (cenario != null)
+			cenario.descarregar();
+
+		pausado = false;
+		voltarMenu = false;
+		liberaTeclas();
+
 		cenario = new InicioCenario(tela.getWidth(), tela.getHeight());
+		cenario.carregar();
+	}
+
+	private void carregarPartida() {
+		cenario.descarregar();
+		cenario = null;
+
+		pausado = false;
+		liberaTeclas();
+
+		g2d.setColor(Color.BLACK);
+		g2d.fillRect(0, 0, JANELA_LARGURA, JANELA_ALTURA);
+		g2d.setColor(Color.WHITE);
+		g2d.drawString("Carregando...", 20, 20);
+		tela.repaint();
+
+		cenario = new JogoCenario(tela.getWidth(), tela.getHeight());
 		cenario.carregar();
 	}
 
@@ -133,69 +178,66 @@ public class Jogo extends JFrame {
 		long prxAtualizacao = 0;
 
 		while (true) {
-			if (System.currentTimeMillis() >= prxAtualizacao) {
+			long agora = System.currentTimeMillis();
 
-				g2d.setColor(Color.BLACK);
-				g2d.fillRect(0, 0, JANELA_LARGURA, JANELA_ALTURA);
-
-				if (controleTecla[Tecla.BA.ordinal()]) {
-					// Pressionou espaco ou enter
-					if (cenario instanceof InicioCenario) {
-						cenario.descarregar();
-						cenario = null;
-						cenario = new JogoCenario(tela.getWidth(), tela.getHeight());
-
-						g2d.setColor(Color.WHITE);
-						g2d.drawString("Carregando...", 20, 20);
-						tela.repaint();
-
-						cenario.carregar();
-
-					} else {
-						Jogo.pausado = !Jogo.pausado;
-					}
-
-					liberaTeclas();
-
-				} else if (controleTecla[Tecla.BB.ordinal()]) {
-					// Pressionou ESQ
-					if (!(cenario instanceof InicioCenario)) {
-						cenario.descarregar();
-
-						cenario = null;
-						cenario = new InicioCenario(tela.getWidth(), tela.getHeight());
-						cenario.carregar();
-					}
-
-					liberaTeclas();
-
+			if (agora < prxAtualizacao) {
+				// Espera o proximo quadro sem gastar processador
+				try {
+					Thread.sleep(Math.min(prxAtualizacao - agora, 5));
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					return;
 				}
 
-				if (cenario == null) {
-					g2d.setColor(Color.WHITE);
-					g2d.drawString("Carregando...", 20, 20);
+				continue;
+			}
+
+			g2d.setColor(Color.BLACK);
+			g2d.fillRect(0, 0, JANELA_LARGURA, JANELA_ALTURA);
+
+			if (voltarMenu) {
+				carregarMenu();
+
+			} else if (controleTecla[Tecla.BA.ordinal()]) {
+				// Pressionou enter
+				if (cenario instanceof InicioCenario) {
+					carregarPartida();
+
+				} else if (((JogoCenario) cenario).isFimDeJogo()) {
+					carregarMenu();
 
 				} else {
-					if (!Jogo.pausado)
-						cenario.atualizar();
-
-					cenario.desenhar(g2d);
-
-					if (Jogo.pausado) {
-						g2d.setColor(Color.WHITE);
-						g2d.drawString("Pausado", tela.getWidth() / 2 - 30, tela.getHeight() / 2);
-					}
+					Jogo.pausado = !Jogo.pausado;
 				}
 
-				tela.repaint();
-				prxAtualizacao = System.currentTimeMillis() + FPS;
+				liberaTeclas();
+
+			} else if (controleTecla[Tecla.BB.ordinal()]) {
+				// Pressionou ESC
+				if (!(cenario instanceof InicioCenario))
+					carregarMenu();
+
+				liberaTeclas();
 			}
+
+			if (!Jogo.pausado)
+				cenario.atualizar();
+
+			cenario.desenhar(g2d);
+
+			if (Jogo.pausado) {
+				g2d.setColor(Color.WHITE);
+				g2d.drawString("Pausado", tela.getWidth() / 2 - 30, tela.getHeight() / 2);
+			}
+
+			tela.repaint();
+			prxAtualizacao = agora + FPS;
 		}
 	}
 
 	public static void main(String[] args) {
 		Jogo jogo = new Jogo();
-		jogo.carregarJogo();
+		jogo.carregarMenu();
 		jogo.iniciarJogo();
 	}
 
